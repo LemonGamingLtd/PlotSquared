@@ -36,6 +36,7 @@ import org.bukkit.entity.EnderCrystal;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Item;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Vehicle;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -218,6 +219,16 @@ public class EntitySpawnListener implements Listener {
                     event.setCancelled(true);
                     return;
                 }
+            }
+        }
+        // The road mob task removes mobs found on another plot, so keep them home instead (e.g. pets following their owner)
+        if (Settings.Enabled_Components.KILL_ROAD_MOBS && entity instanceof LivingEntity livingEntity
+                && BukkitEntityUtil.isRemovableRoadMob(livingEntity)) {
+            Plot fromBasePlot = fromLocLocation.getPlot();
+            Plot toBasePlot = toLocLocation.getPlot();
+            if (fromBasePlot != null && toBasePlot != null && !BukkitEntityUtil.isSamePlot(toBasePlot, fromBasePlot)) {
+                event.setCancelled(true);
+                return;
             }
         }
         if (entity instanceof Vehicle || entity instanceof ArmorStand) {

@@ -47,6 +47,7 @@ import com.plotsquared.bukkit.listener.WorldEvents;
 import com.plotsquared.bukkit.placeholder.PAPIPlaceholders;
 import com.plotsquared.bukkit.placeholder.PlaceholderFormatter;
 import com.plotsquared.bukkit.player.BukkitPlayerManager;
+import com.plotsquared.bukkit.util.BukkitEntityUtil;
 import com.plotsquared.bukkit.util.BukkitUtil;
 import com.plotsquared.bukkit.util.BukkitWorld;
 import com.plotsquared.bukkit.util.PaperSupport;
@@ -126,7 +127,6 @@ import org.bstats.charts.DrilldownPie;
 import org.bstats.charts.SimplePie;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
-import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Entity;
@@ -159,6 +159,7 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -190,6 +191,9 @@ public final class BukkitPlatform extends JavaPlugin implements Listener, PlotPl
     private boolean methodUnloadSetup = false;
     private boolean metricsStarted;
     private boolean faweHook = false;
+    // Plot each mob was last allowed on, for the road mob task. Weak keys so entries go with the entity; Bukkit entity
+    // metadata is keyed by UUID and never cleared, which would leak on mob farms.
+    private final Map<Entity, Plot> mobHomePlots = new WeakHashMap<>();
 
     private Injector injector;
 
@@ -1022,8 +1026,15 @@ public final class BukkitPlatform extends JavaPlugin implements Listener, PlotPl
                         case "ZOGLIN":
                         default: {
                             if (Settings.Enabled_Components.KILL_ROAD_MOBS) {
-                                Location location = entity.getLocation();
-                                if (BukkitUtil.adapt(location).isPlotRoad()) {
+                                com.plotsquared.core.location.Location location = BukkitUtil.adapt(entity.getLocation());
+                                if (!location.isPlotRoad()) {
+                                    // Knockback, a fast mount or a teleport can carry a mob across a road between runs
+                                    if (entity instanceof LivingEntity livingEntity
+                                            && this.hasLeftHomePlot(livingEntity, location)
+                                            && !entity.hasMetadata("ps-tmp-teleport")) {
+                                        this.removeRoadEntity(entity, iterator);
+                                    }
+                                } else {
                                     if (entity instanceof LivingEntity livingEntity) {
                                         if ((Settings.Enabled_Components.KILL_OWNED_ROAD_MOBS || !livingEntity.isLeashed())
                                                 || !entity.hasMetadata("keep")) {
@@ -1058,6 +1069,27 @@ public final class BukkitPlatform extends JavaPlugin implements Listener, PlotPl
                 e.printStackTrace();
             }
         }), TaskTime.seconds(1L));
+    }
+
+    /**
+     * Whether a mob that the road task may remove is standing on a different plot from the one it was last allowed on.
+     * Mobs are homed on the plot they're first seen on; mobs the task leaves alone (named, leashed, ridden) are re-homed
+     * wherever they go, as they would be allowed to cross the road.
+     */
+    private boolean hasLeftHomePlot(LivingEntity entity, com.plotsquared.core.location.Location location) {
+        Plot plot = location.getPlot();
+        if (plot == null) {
+            return false;
+        }
+        Plot home = this.mobHomePlots.get(entity);
+        if (home != null && BukkitEntityUtil.isSamePlot(plot, home)) {
+            return false;
+        }
+        if (home == null || !BukkitEntityUtil.isRemovableRoadMob(entity)) {
+            this.mobHomePlots.put(entity, plot);
+            return false;
+        }
+        return true;
     }
 
     private void removeRoadEntity(Entity entity, Iterator<Entity> entityIterator) {

@@ -53,10 +53,12 @@ import org.bukkit.entity.Creature;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Firework;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.metadata.MetadataValue;
 import org.bukkit.projectiles.BlockProjectileSource;
 import org.bukkit.projectiles.ProjectileSource;
 
@@ -428,6 +430,36 @@ public class BukkitEntityUtil {
 
     public static boolean isSpear(ItemStack itemStack) {
         return "SPEAR".equals(itemStack.getType().name());
+    }
+
+    /**
+     * Whether the road mob task may remove this mob. Plugin-spawned mobs and mobs marked "keep" are never removed, named
+     * mobs only with kill-named-road-mobs, and leashed or player-ridden mobs only with kill-owned-road-mobs.
+     */
+    public static boolean isRemovableRoadMob(LivingEntity entity) {
+        if (entity instanceof Player || !entity.getMetadata("keep").isEmpty()) {
+            return false;
+        }
+        //noinspection ConstantValue - getEntitySpawnReason is annotated NotNull but can be null
+        if (PaperSupport.isPaper() && entity.getEntitySpawnReason() != null
+                && "CUSTOM".equals(entity.getEntitySpawnReason().name())) {
+            return false;
+        }
+        if (entity.getMetadata("ps_custom_spawned").stream().anyMatch(MetadataValue::asBoolean)) {
+            return false;
+        }
+        if (!Settings.Enabled_Components.KILL_NAMED_ROAD_MOBS && entity.getCustomName() != null) {
+            return false;
+        }
+        return Settings.Enabled_Components.KILL_OWNED_ROAD_MOBS
+                || !(entity.isLeashed() || entity.getPassengers().stream().anyMatch(Player.class::isInstance));
+    }
+
+    /**
+     * Whether two plots are the same plot or parts of the same merged plot.
+     */
+    public static boolean isSamePlot(Plot plot, Plot other) {
+        return plot.equals(other) || plot.getConnectedPlots().contains(other);
     }
 
     public static boolean checkEntity(Entity entity, Plot plot) {
