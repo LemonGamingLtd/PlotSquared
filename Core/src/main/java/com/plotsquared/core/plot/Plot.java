@@ -1362,6 +1362,9 @@ public class Plot {
             DBFunc.delete(current);
             current.setOwnerAbs(null);
             current.settings = null;
+            // Players standing in the plot keep this object as their last plot, and /plot claim
+            // reuses it, so leftover flags would carry over to whoever claims the plot next
+            current.flagContainer.clearLocal();
             current.clearCache();
             for (final PlotPlayer<?> pp : players) {
                 this.plotListener.plotEntry(pp, current);

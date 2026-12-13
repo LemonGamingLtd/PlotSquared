@@ -536,6 +536,7 @@ public final class PlotModificationManager {
         this.plot.getTrusted().clear();
         this.plot.getMembers().clear();
         this.plot.getDenied().clear();
+        this.plot.getFlagContainer().clearLocal();
         this.plot.settings = new PlotSettings();
         if (this.plot.getArea().addPlot(this.plot)) {
             DBFunc.createPlotAndSettings(this.plot, () -> {
